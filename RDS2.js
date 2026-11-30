@@ -1,5 +1,7 @@
 
-//RDS2 Runtime ver 0.19
+//RDS2 Runtime ver 0.2.01
+
+const RDSVer = "0.2.01"
 
   /**
    * @hidden
@@ -56,6 +58,8 @@ let frameinput = {}
    */
 let RDMS = {}
 
+let RDS2activephys = false
+
 
 
 let cam = {
@@ -81,6 +85,7 @@ let cam = {
  * @property {string} text - draws text rather than a sprite with the string being the displayed text
  * @property {string} textcolor - change text element color. REQUIRES GameObject.text
  * @property {string} textsize - change text element size. REQUIRES GameObject.text
+ * @property {boolean} Fixed - turn on/off an object staying fixed to the camera position.
 
 */
 
@@ -90,7 +95,7 @@ let cam = {
  * Main Rendream engine API.
  * @namespace
  */
- export const Rendream = {
+ export let Rendream = {
             /**
      * runs `callback` every frame.
      * @param {callback} callback - code to run.
@@ -99,11 +104,52 @@ let cam = {
 OnUpdate(callback){
     ROU = callback
 },
+            /**
+     * gets current Rendream Script 2 version.
+     
+
+     */
+GetRDSver(){
+    return RDSVer
+},
 /**
  * Rendream Prefab Library.
  * @namespace
  */
 Prefabs:{
+
+},
+/**
+ * Rendream Engine modifications.
+ * mostly used for RDS2 plugins
+ * @namespace
+ */
+Engine:{
+    /** 
+         * connects external library .
+         * more advanced API systems.
+     * @param {string} LIBURL - URL where lib to connect is located.
+     
+     */
+    async ConnectLib(LIBURL){
+
+        const imported = await import(/*@vite-ignore*/LIBURL)
+        const plugobj = imported.default || imported
+
+        if(plugobj.PluginData.PluginID && plugobj.PluginData){
+            Rendream[plugobj.PluginData.PluginID] = plugobj.PluginData.PluginCode
+        }
+    },
+
+        /** 
+         * currently broken, sorry... .
+       
+  
+     
+     */
+    EnablePhys2DEngine(){
+        RDS2activephys = true
+    },
 
 },
 
@@ -138,6 +184,7 @@ Prefabs:{
             cam.tx = 0
             cam.ty = 0
             ROU = null
+            
         },
                             /**
      * Creates a scene
@@ -244,6 +291,30 @@ ID:ID,
      */
                 Delete(){
                     delete RDM[this.ID]
+                },
+
+                PlayAnim(animID,loop){
+                    if(animID){
+                        if(this.spr){
+                            this.ACTIVEANIM = animID
+                            this.LOOPANIM = loop || false
+                            this.ANIMTIMER = 0
+                            this.CURRFRAME = 0
+                        }else{
+                            console.error("no, no spr object")
+                        }
+                    }else{
+                        console.error("No")
+                    }
+                },
+
+                StopAnim(){
+                    if(this.ACTIVEANIM){
+                        this.ACTIVEANIM = null
+
+                    }else{
+                        console.error("no")
+                    }
                 }
             })
 
@@ -551,6 +622,20 @@ Storage:{
         }
             RDSAUDIO.play()
         }
+    },
+/** 
+     * Main Rendream engine Animation system.
+ * @namespace
+ */
+    Animation:{
+        NewAnimation(animname,animdata){
+            Rendream.Animation.Anims[animname] = animdata
+        },
+/** 
+     * Storage of Rendream Anim propertys.
+ * @namespace
+ */
+        Anims:[]
     }
 
 
@@ -561,6 +646,7 @@ Storage:{
    * @hidden
    */
 function draw(){
+    if(!RDS2activephys){
 
     
   ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -596,6 +682,34 @@ if(GameObject.Fixed){
             console.warn("text size is not supported on GameObjects of this kind")
                 }
     ctx.drawImage(GameObject.spr, GameObject.x, GameObject.y, GameObject.width, GameObject.height)
+
+    if(GameObject.ACTIVEANIM){
+        GameObject.ANIMTIMER += deltatime / 1000
+
+        if(GameObject.ANIMTIMER >= GameObject.ACTIVEANIM.Delay){
+            GameObject.ANIMTIMER -= GameObject.ACTIVEANIM.Delay
+            if(!GameObject.LOOPANIM){
+                if(GameObject.CURRFRAME === GameObject.ACTIVEANIM.frames.length - 1){
+                    GameObject.StopAnim()
+                    return
+                }
+
+
+            GameObject.CURRFRAME ++
+            }else if(GameObject.LOOPANIM){
+                if(GameObject.CURRFRAME >= GameObject.ACTIVEANIM.frames.length -1){
+                    GameObject.CURRFRAME = 0
+                }else
+                if(GameObject.CURRFRAME < GameObject.ACTIVEANIM.frames.length-1){
+                    GameObject.CURRFRAME ++
+                }
+            }
+            GameObject.spr = GameObject.ACTIVEANIM.frames[GameObject.CURRFRAME]
+
+            
+        }
+        
+    }
     }
         if(GameObject.square){
                 if(GameObject.textcolor){
@@ -606,6 +720,13 @@ if(GameObject.Fixed){
                 }
             ctx.fillStyle = GameObject.square
     ctx.fillRect(GameObject.x, GameObject.y, GameObject.width, GameObject.height)
+    }
+
+    if(GameObject.line){
+        console.error("Line objects are only supported by PHYS2D")
+    }
+        if(GameObject.circle){
+        console.error("Circle objects are only supported by PHYS2D")
     }
 
             if(GameObject.text){
@@ -640,6 +761,8 @@ if(GameObject.Fixed){
                 
     ctx.fillText(GameObject.text,GameObject.x, GameObject.y)
     }
+
+    
 
             if(GameObject.vy === undefined){
         GameObject.vy = 0
@@ -737,10 +860,14 @@ if(GameObject.Collidable && !GameObject.hitbox){
             }
         })
         }    
-}
 
-})
 
+        } 
+    
+
+
+
+})}
     
             
         
@@ -807,7 +934,51 @@ if(GameObject.Collidable && !GameObject.hitbox){
    */
   frameinput = {}
 
+   if(RDS2activephys){
+
+    ctx.clearRect(0,0,canvas.width, canvas.height)
+      ctx.fillStyle = bgcolor
+  ctx.fillRect(0,0,canvas.width,canvas.height)
+    
+
+    Object.values(RDM).forEach(GameObject =>{
+        if(GameObject.spr){
+            console.error("Rendream PHYS2D engine does not support Spr components")
+            return
+        }
+
+        if(GameObject.line){
+            ctx.beginPath()
+            ctx.moveTo(GameObject.line.startX, GameObject.line.startY)
+            ctx.lineTo(GameObject.line.endX, GameObject.line.endY)
+
+            ctx.lineWidth = GameObject.lineThickness
+            ctx.strokeStyle = GameObject.lineColor
+
+            ctx.stroke()
+        }
+
+        if(GameObject.circle){
+            ctx.beginPath()
+            ctx.arc(GameObject.x,GameObject.y,GameObject.circle,0,2*Math.PI)
+
+            ctx.fillStyle = GameObject.color
+
+            ctx.fill()
+        }
+
+
+
+        
+    })
 }
+    
+
+}
+
+
+
+
 
   /**
    * @hidden
